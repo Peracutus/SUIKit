@@ -67,3 +67,60 @@ struct BudgetCardView_Previews: PreviewProvider {
             .previewDisplayName("Budget Card")
     }
 }
+
+private struct RedesignedBudgetCardPreview: View {
+    let amount: String
+    let isNegative: Bool
+    let incomeAmount: String
+    let expenseAmount: String
+
+    var body: some View {
+        VStack(spacing: 16) {
+            BudgetCardView(
+                balance: BudgetBalanceCardData(
+                    title: "Личный бюджет", amount: amount, subtitle: "Баланс за период",
+                    incomeLabel: "Доходы", incomeAmount: incomeAmount,
+                    expenseLabel: "Расходы", expenseAmount: expenseAmount,
+                    progress: nil, progressLabel: nil, period: .currentMonth,
+                    periodCaption: "Декабрь", isNegative: isNegative
+                ),
+                presentation: .expanded,
+                appearance: .redesigned,
+                collapseProgress: 1
+            )
+            .frame(height: 220)
+
+            BudgetCardView(
+                savings: BudgetSavingsCardData(
+                    title: "Накопление", amount: "32 000 ₽", subtitle: "Накоплено",
+                    emptyGoalLabel: "Цель накопления не задана"
+                ),
+                presentation: .expanded,
+                appearance: .redesigned,
+                collapseProgress: 1
+            )
+            .frame(height: 220)
+        }
+        .padding(16)
+        .background(DashboardListStyle.canvas)
+    }
+}
+
+#Preview("Budget · Indigo") {
+    RedesignedBudgetCardPreview(
+        amount: "38 640,50 ₽", isNegative: false, incomeAmount: "+124 000 ₽", expenseAmount: "−85 359,50 ₽"
+    )
+    .preferredColorScheme(.light)
+}
+
+#Preview("Budget · Dark") {
+    RedesignedBudgetCardPreview(
+        amount: "−21 860 ₽", isNegative: true, incomeAmount: "+63 500 ₽", expenseAmount: "−85 360 ₽"
+    )
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Budget · Empty") {
+    RedesignedBudgetCardPreview(amount: "0 ₽", isNegative: false, incomeAmount: "0 ₽", expenseAmount: "0 ₽")
+        .preferredColorScheme(.light)
+}

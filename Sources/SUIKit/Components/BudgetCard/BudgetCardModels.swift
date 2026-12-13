@@ -5,6 +5,11 @@ public enum BudgetCardPresentation: Sendable {
     case collapsed
 }
 
+public enum BudgetCardAppearance: Sendable {
+    case classic
+    case redesigned
+}
+
 /// Values are prepared and formatted by the owning feature, not calculated by SUIKit.
 public struct BudgetBalanceCardData: Sendable {
     public let title: String
@@ -21,8 +26,9 @@ public struct BudgetBalanceCardData: Sendable {
     public let periodCaption: String?
     public let periodAccessibilityTitle: String?
     public let isLoading: Bool
+    public let isNegative: Bool
 
-    public init(title: String, amount: String, subtitle: String, incomeLabel: String, incomeAmount: String, expenseLabel: String, expenseAmount: String, progress: Double?, progressLabel: String?, period: PeriodSelection, periodReferenceDate: Date = .now, periodCaption: String? = nil, periodAccessibilityTitle: String? = nil, isLoading: Bool = false) {
+    public init(title: String, amount: String, subtitle: String, incomeLabel: String, incomeAmount: String, expenseLabel: String, expenseAmount: String, progress: Double?, progressLabel: String?, period: PeriodSelection, periodReferenceDate: Date = .now, periodCaption: String? = nil, periodAccessibilityTitle: String? = nil, isLoading: Bool = false, isNegative: Bool = false) {
         self.title = title
         self.amount = amount
         self.subtitle = subtitle
@@ -37,6 +43,7 @@ public struct BudgetBalanceCardData: Sendable {
         self.periodCaption = periodCaption
         self.periodAccessibilityTitle = periodAccessibilityTitle
         self.isLoading = isLoading
+        self.isNegative = isNegative
     }
 }
 

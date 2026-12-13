@@ -9,6 +9,7 @@ public struct PeriodSelector: View {
     public let locale: Locale
     public let referenceDate: Date?
     public let onSelectionRequested: (PeriodSelection) -> Void
+    private let capsuleColors: (foreground: Color, background: Color)?
 
     @State private var showsPicker = false
     @State private var showsMenu = false
@@ -23,11 +24,23 @@ public struct PeriodSelector: View {
         referenceDate: Date? = nil,
         onSelectionRequested: @escaping (PeriodSelection) -> Void
     ) {
+        self.init(selection: selection, calendar: calendar, locale: locale, referenceDate: referenceDate, capsuleColors: nil, onSelectionRequested: onSelectionRequested)
+    }
+
+    init(
+        selection: PeriodSelection,
+        calendar: Calendar,
+        locale: Locale,
+        referenceDate: Date?,
+        capsuleColors: (foreground: Color, background: Color)?,
+        onSelectionRequested: @escaping (PeriodSelection) -> Void
+    ) {
         self.selection = selection
         self.calendar = calendar
         self.locale = locale
         self.referenceDate = referenceDate
         self.onSelectionRequested = onSelectionRequested
+        self.capsuleColors = capsuleColors
     }
 
     public var body: some View {
@@ -75,10 +88,10 @@ public struct PeriodSelector: View {
                     .accessibilityHidden(true)
             }
             .font(.system(.caption, design: .default, weight: .medium))
-            .foregroundStyle(PeriodSelectorStyle.capsuleForeground)
+            .foregroundStyle(capsuleColors?.foreground ?? PeriodSelectorStyle.capsuleForeground)
             .padding(.horizontal, 12)
             .frame(minHeight: 30)
-            .background(PeriodSelectorStyle.capsuleBackground, in: .rect(cornerRadius: 12))
+            .background(capsuleColors?.background ?? PeriodSelectorStyle.capsuleBackground, in: .rect(cornerRadius: 12))
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }

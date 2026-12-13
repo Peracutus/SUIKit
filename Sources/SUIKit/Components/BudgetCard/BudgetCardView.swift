@@ -11,12 +11,16 @@ public struct BudgetCardView: View {
 
     private let content: Content
     private let presentation: BudgetCardPresentation
+    private let appearance: BudgetCardAppearance
     private let collapseProgress: CGFloat?
+    private let statusBarOverlap: CGFloat
     private let transitionPlaceholder: Bool
     private let calendar: Calendar
     private let locale: Locale
     private let onPeriodRequested: ((PeriodSelection) -> Void)?
+    @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .largeTitle) private var heroFontSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .largeTitle) private var redesignedHeroFontSize: CGFloat = 34
     @ScaledMetric(relativeTo: .title2) private var collapsedAmountFontSize: CGFloat = 24
     @ScaledMetric(relativeTo: .subheadline) private var metricFontSize: CGFloat = 14
     @ScaledMetric(relativeTo: .caption2) private var smallFontSize: CGFloat = 10
@@ -24,14 +28,18 @@ public struct BudgetCardView: View {
     public init(
         balance: BudgetBalanceCardData,
         presentation: BudgetCardPresentation,
+        appearance: BudgetCardAppearance = .classic,
         collapseProgress: CGFloat? = nil,
+        statusBarOverlap: CGFloat = 0,
         calendar: Calendar = .current,
         locale: Locale = .current,
         onPeriodRequested: ((PeriodSelection) -> Void)? = nil
     ) {
         self.content = .balance(balance)
         self.presentation = presentation
+        self.appearance = appearance
         self.collapseProgress = collapseProgress
+        self.statusBarOverlap = statusBarOverlap
         self.transitionPlaceholder = false
         self.calendar = calendar
         self.locale = locale
@@ -48,17 +56,27 @@ public struct BudgetCardView: View {
     ) {
         self.content = .shared(shared)
         self.presentation = presentation
+        self.appearance = .classic
         self.collapseProgress = collapseProgress
+        self.statusBarOverlap = 0
         self.transitionPlaceholder = false
         self.calendar = calendar
         self.locale = locale
         self.onPeriodRequested = onPeriodRequested
     }
 
-    public init(savings: BudgetSavingsCardData, presentation: BudgetCardPresentation, collapseProgress: CGFloat? = nil) {
+    public init(
+        savings: BudgetSavingsCardData,
+        presentation: BudgetCardPresentation,
+        appearance: BudgetCardAppearance = .classic,
+        collapseProgress: CGFloat? = nil,
+        statusBarOverlap: CGFloat = 0
+    ) {
         self.content = .savings(savings)
         self.presentation = presentation
+        self.appearance = appearance
         self.collapseProgress = collapseProgress
+        self.statusBarOverlap = statusBarOverlap
         self.transitionPlaceholder = false
         self.calendar = .current
         self.locale = .current
@@ -81,14 +99,44 @@ public struct BudgetCardView: View {
         .accessibilityElement(children: .contain)
     }
 
-    private init(content: Content, presentation: BudgetCardPresentation, calendar: Calendar, locale: Locale, onPeriodRequested: ((PeriodSelection) -> Void)?, transitionPlaceholder: Bool) {
+    private init(content: Content, presentation: BudgetCardPresentation, appearance: BudgetCardAppearance, calendar: Calendar, locale: Locale, onPeriodRequested: ((PeriodSelection) -> Void)?, transitionPlaceholder: Bool) {
         self.content = content
         self.presentation = presentation
+        self.appearance = appearance
         self.collapseProgress = nil
+        self.statusBarOverlap = 0
         self.transitionPlaceholder = transitionPlaceholder
         self.calendar = calendar
         self.locale = locale
         self.onPeriodRequested = onPeriodRequested
+    }
+
+    private var palette: BudgetCardPalette? {
+        guard appearance == .redesigned else { return nil }
+        switch content {
+        case .balance: return .balance(in: colorScheme)
+        case .savings: return .savings(in: colorScheme)
+        case .shared: return nil
+        }
+    }
+
+    private var border: Color { palette?.border ?? BudgetCardStyle.border }
+    private var titleColor: Color { palette?.title ?? BudgetCardStyle.secondaryText }
+    private var secondaryColor: Color { palette?.secondaryText ?? BudgetCardStyle.secondaryText }
+    private var expandedAmountFontSize: CGFloat { palette == nil ? heroFontSize : redesignedHeroFontSize }
+    private var amountColor: Color {
+        guard let palette else { return BudgetCardStyle.primaryText }
+        if case let .balance(data) = content, data.isNegative { return palette.expense }
+        return palette.title
+    }
+
+    private var titleFont: Font {
+        palette == nil ? .system(.caption, weight: .medium) : .system(.subheadline, weight: .semibold)
+    }
+
+    private func amountFont(size: CGFloat) -> Font {
+        let font = Font.system(size: size, weight: .bold)
+        return palette == nil ? font : font.monospacedDigit()
     }
 
     private func transitionBody(progress rawProgress: CGFloat) -> some View {
@@ -104,6 +152,7 @@ public struct BudgetCardView: View {
                 BudgetCardView(
                     content: content,
                     presentation: .expanded,
+                    appearance: appearance,
                     calendar: calendar,
                     locale: locale,
                     onPeriodRequested: onPeriodRequested,
@@ -116,6 +165,7 @@ public struct BudgetCardView: View {
                 BudgetCardView(
                     content: content,
                     presentation: .collapsed,
+                    appearance: appearance,
                     calendar: calendar,
                     locale: locale,
                     onPeriodRequested: onPeriodRequested,
@@ -143,10 +193,14 @@ public struct BudgetCardView: View {
                                   let collapsedTitle = anchors[.collapsedTitle] else { return rect.minX }
                             return motionRect(from: proxy[collapsedTitle], to: proxy[expandedTitle], progress: progress).minX
                         }()
-                        let scale = (collapsedAmountFontSize + (heroFontSize - collapsedAmountFontSize) * progress) / heroFontSize
+                        let scale = (collapsedAmountFontSize + (expandedAmountFontSize - collapsedAmountFontSize) * progress) / expandedAmountFontSize
+                        let cardTrailingEdge = geometry.size.width - 18
+                        let compactTrailingEdge = anchors[.collapsedPeriod].map { proxy[$0].minX - 12 } ?? cardTrailingEdge
+                        let availableWidth = max(0, compactTrailingEdge + (cardTrailingEdge - compactTrailingEdge) * progress - leadingX)
                         Color.clear
                             .overlay(alignment: .topLeading) {
                                 movingAmount
+                                    .frame(maxWidth: palette == nil ? nil : availableWidth / scale, alignment: .leading)
                                     .scaleEffect(scale, anchor: .topLeading)
                                     .offset(x: leadingX, y: rect.minY)
                             }
@@ -163,14 +217,39 @@ public struct BudgetCardView: View {
             }
             // Crossfade content only. One opaque surface owns the corners and
             // border throughout the transition, including the status-bar area.
-            .background(Color(uiColor: .systemBackground), in: surface)
+            .background {
+                if palette != nil {
+                    cardSurface
+                } else {
+                    surface.fill(Color(uiColor: .systemBackground))
+                }
+            }
             .clipShape(surface)
             .overlay {
                 BudgetCardCollapseUpperBorder(progress: progress)
-                    .stroke(BudgetCardStyle.border, lineWidth: 1)
+                    .stroke(border, lineWidth: 1)
                     .opacity(progress)
                 BudgetCardBottomBorder(radius: 15.5)
-                    .stroke(BudgetCardStyle.border, lineWidth: 1)
+                    .stroke(border, lineWidth: 1)
+            }
+        }
+    }
+
+    private var cardSurface: some View {
+        let systemBackground = Color(uiColor: .systemBackground)
+        return ZStack(alignment: .top) {
+            if let palette {
+                Rectangle().fill(palette.surface)
+                // Preserve status-bar contrast where the scrolling card passes underneath it.
+                if statusBarOverlap > 0 {
+                    VStack(spacing: 0) {
+                        systemBackground.frame(height: statusBarOverlap)
+                        LinearGradient(colors: [systemBackground, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: min(12, statusBarOverlap))
+                    }
+                }
+            } else {
+                systemBackground
             }
         }
     }
@@ -183,10 +262,11 @@ public struct BudgetCardView: View {
         case let .savings(data): amount = data.amount
         }
         return Text(amount)
-            .font(.system(size: heroFontSize, weight: .bold))
-            .foregroundStyle(BudgetCardStyle.primaryText)
+            .font(amountFont(size: expandedAmountFontSize))
+            .foregroundStyle(amountColor)
             .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
+            .minimumScaleFactor(0.6)
+            .fixedSize(horizontal: palette == nil, vertical: false)
             .contentTransition(.numericText())
             .accessibilityLabel(amount)
     }
@@ -199,8 +279,8 @@ public struct BudgetCardView: View {
         case let .savings(data): title = data.title
         }
         return Text(title)
-            .font(.system(.caption, weight: .medium))
-            .foregroundStyle(BudgetCardStyle.secondaryText)
+            .font(titleFont)
+            .foregroundStyle(titleColor)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
     }
@@ -252,14 +332,13 @@ public struct BudgetCardView: View {
         .frame(maxWidth: .infinity, minHeight: 214, alignment: .topLeading)
         .background {
             if !transitionPlaceholder {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(uiColor: .systemBackground))
+                cardSurface.clipShape(.rect(cornerRadius: 16))
             }
         }
         .overlay {
             if !transitionPlaceholder {
                 RoundedRectangle(cornerRadius: 16)
-                    .stroke(BudgetCardStyle.border, lineWidth: 1)
+                    .stroke(border, lineWidth: 1)
             }
         }
     }
@@ -286,7 +365,7 @@ public struct BudgetCardView: View {
                 if let progressLabel = data.progressLabel {
                     Text(progressLabel)
                         .font(.system(.body, weight: .medium))
-                        .foregroundStyle(BudgetCardStyle.green)
+                        .foregroundStyle(palette?.income ?? BudgetCardStyle.green)
                 }
             }
         }
@@ -295,15 +374,15 @@ public struct BudgetCardView: View {
         .frame(maxWidth: .infinity, minHeight: 80)
         .background {
             if !transitionPlaceholder {
-                UnevenRoundedRectangle(bottomLeadingRadius: 16, bottomTrailingRadius: 16)
-                    .fill(Color(uiColor: .systemBackground))
+                cardSurface
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 16, bottomTrailingRadius: 16))
                     .shadow(color: .black.opacity(0.04), radius: 3, y: 2)
             }
         }
         .overlay {
             if !transitionPlaceholder {
                 BudgetCardBottomBorder(radius: 16)
-                    .stroke(BudgetCardStyle.border, lineWidth: 1)
+                    .stroke(border, lineWidth: 1)
             }
         }
     }
@@ -311,8 +390,8 @@ public struct BudgetCardView: View {
     private func collapsedTitle(_ title: String, amount: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(.caption, weight: .medium))
-                .foregroundStyle(BudgetCardStyle.secondaryText)
+                .font(titleFont)
+                .foregroundStyle(titleColor)
                 .lineLimit(1)
                 .anchorPreference(key: BudgetCardTransitionAnchorKey.self, value: .bounds) {
                     transitionPlaceholder && movesTitle ? [.collapsedTitle: $0] : [:]
@@ -320,8 +399,8 @@ public struct BudgetCardView: View {
                 .opacity(transitionPlaceholder && movesTitle ? 0 : 1)
                 .accessibilityHidden(transitionPlaceholder && movesTitle)
             Text(amount)
-                .font(.system(size: collapsedAmountFontSize, weight: .bold))
-                .foregroundStyle(BudgetCardStyle.primaryText)
+                .font(amountFont(size: collapsedAmountFontSize))
+                .foregroundStyle(amountColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .anchorPreference(key: BudgetCardTransitionAnchorKey.self, value: .bounds) {
@@ -339,21 +418,50 @@ public struct BudgetCardView: View {
                 hero(amount: data.amount, subtitle: data.subtitle)
                 Spacer(minLength: 0)
                 if let progress = data.progress, let progressLabel = data.progressLabel {
-                    BudgetRingProgress(progress: progress, label: progressLabel)
+                    BudgetRingProgress(progress: progress, label: progressLabel, palette: palette)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 if data.isLoading {
                     ProgressView()
+                        .tint(palette?.title ?? .accentColor)
                         .controlSize(.mini)
                         .accessibilityLabel("Обновление данных")
                 }
             }
-            HStack(spacing: 12) {
-                metricTile(label: data.incomeLabel, amount: data.incomeAmount, color: BudgetCardStyle.green, background: BudgetCardStyle.greenBackground)
-                metricTile(label: data.expenseLabel, amount: data.expenseAmount, color: BudgetCardStyle.red, background: BudgetCardStyle.redBackground)
+            if let palette {
+                Rectangle()
+                    .fill(palette.border)
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+                HStack(alignment: .top, spacing: 12) {
+                    balanceMetric(label: data.incomeLabel, amount: data.incomeAmount, color: palette.income, alignment: .leading)
+                    balanceMetric(label: data.expenseLabel, amount: data.expenseAmount, color: palette.expense, alignment: .trailing)
+                }
+            } else {
+                HStack(spacing: 12) {
+                    metricTile(label: data.incomeLabel, amount: data.incomeAmount, color: BudgetCardStyle.green, background: BudgetCardStyle.greenBackground)
+                    metricTile(label: data.expenseLabel, amount: data.expenseAmount, color: BudgetCardStyle.red, background: BudgetCardStyle.redBackground)
+                }
             }
         }
+    }
+
+    private func balanceMetric(label: String, amount: String, color: Color, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 4) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(secondaryColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(amount)
+                .font(.system(.subheadline, weight: .semibold).monospacedDigit())
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .top))
+        .accessibilityElement(children: .combine)
     }
 
     private func expandedShared(_ data: BudgetSharedCardData) -> some View {
@@ -376,11 +484,11 @@ public struct BudgetCardView: View {
                 if let tag = data.tag {
                     Text(tag)
                         .font(.system(.caption, weight: .medium))
-                        .foregroundStyle(BudgetCardStyle.savingsTagText)
+                        .foregroundStyle(palette?.accent ?? BudgetCardStyle.savingsTagText)
                         .lineLimit(1)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 30)
-                        .background(BudgetCardStyle.savingsBackground, in: .rect(cornerRadius: 12))
+                        .background(palette?.accentFill ?? BudgetCardStyle.savingsBackground, in: .rect(cornerRadius: 12))
                 }
             }
             HStack(alignment: .bottom, spacing: 8) {
@@ -389,7 +497,7 @@ public struct BudgetCardView: View {
                 if let goalLabel = data.goalLabel {
                     Text(goalLabel)
                         .font(.system(size: smallFontSize))
-                        .foregroundStyle(BudgetCardStyle.secondaryText)
+                        .foregroundStyle(secondaryColor)
                         .lineLimit(2)
                         .multilineTextAlignment(.trailing)
                 }
@@ -400,19 +508,19 @@ public struct BudgetCardView: View {
                let savedLabel = data.savedLabel,
                let remainingAmount = data.remainingAmount,
                let remainingLabel = data.remainingLabel {
-                ProgressTrack(progress: progress, color: BudgetCardStyle.savingsProgress, height: 6)
+                ProgressTrack(progress: progress, color: palette?.income ?? BudgetCardStyle.savingsProgress, height: 6)
                     .accessibilityLabel(savedLabel)
                 HStack(spacing: 12) {
-                    savingsTile(value: progressLabel, label: savedLabel, color: BudgetCardStyle.green)
-                    savingsTile(value: remainingAmount, label: remainingLabel, color: BudgetCardStyle.primaryText)
+                    savingsTile(value: progressLabel, label: savedLabel, color: palette?.income ?? BudgetCardStyle.green)
+                    savingsTile(value: remainingAmount, label: remainingLabel, color: palette?.title ?? BudgetCardStyle.primaryText)
                 }
             } else if let emptyGoalLabel = data.emptyGoalLabel {
                 Text(emptyGoalLabel)
                     .font(.system(.caption))
-                    .foregroundStyle(BudgetCardStyle.secondaryText)
+                    .foregroundStyle(secondaryColor)
                     .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                     .padding(.horizontal, 12)
-                    .background(BudgetCardStyle.neutralTile, in: .rect(cornerRadius: 14))
+                    .background(palette?.accentFill ?? BudgetCardStyle.neutralTile, in: .rect(cornerRadius: 14))
             }
         }
     }
@@ -427,8 +535,8 @@ public struct BudgetCardView: View {
 
     private func cardTitle(_ title: String) -> some View {
         Text(title)
-            .font(.system(.caption, weight: .medium))
-            .foregroundStyle(BudgetCardStyle.secondaryText)
+            .font(titleFont)
+            .foregroundStyle(titleColor)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .anchorPreference(key: BudgetCardTransitionAnchorKey.self, value: .bounds) {
@@ -442,7 +550,11 @@ public struct BudgetCardView: View {
     private func periodSelector(_ period: PeriodSelection, referenceDate: Date, caption: String? = nil, accessibilityTitle: String? = nil) -> some View {
         Group {
             if let onPeriodRequested {
-                PeriodSelector(selection: period, calendar: calendar, locale: locale, referenceDate: referenceDate, onSelectionRequested: onPeriodRequested)
+                PeriodSelector(
+                    selection: period, calendar: calendar, locale: locale, referenceDate: referenceDate,
+                    capsuleColors: palette.map { (foreground: $0.accent, background: $0.accentFill) },
+                    onSelectionRequested: onPeriodRequested
+                )
             } else {
                 periodCaption(caption ?? period.capsuleTitle(referenceDate: referenceDate, calendar: calendar, locale: locale))
                     .accessibilityLabel(accessibilityTitle ?? period.accessibilityTitle(referenceDate: referenceDate, calendar: calendar, locale: locale))
@@ -459,30 +571,35 @@ public struct BudgetCardView: View {
     private func periodCaption(_ title: String) -> some View {
         Text(title)
             .font(.system(.caption, weight: .medium))
-            .foregroundStyle(PeriodSelectorStyle.capsuleForeground)
+            .foregroundStyle(palette?.accent ?? PeriodSelectorStyle.capsuleForeground)
             .padding(.horizontal, 12)
             .frame(minHeight: 30)
-            .background(PeriodSelectorStyle.capsuleBackground, in: .rect(cornerRadius: 12))
+            .background(palette?.accentFill ?? PeriodSelectorStyle.capsuleBackground, in: .rect(cornerRadius: 12))
             .frame(minHeight: 44)
     }
 
     private func hero(amount: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
+            if palette != nil { heroSubtitle(subtitle) }
             Text(amount)
-                .font(.system(size: heroFontSize, weight: .bold))
-                .foregroundStyle(BudgetCardStyle.primaryText)
+                .font(amountFont(size: expandedAmountFontSize))
+                .foregroundStyle(amountColor)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(palette == nil ? 0.7 : 0.6)
                 .anchorPreference(key: BudgetCardTransitionAnchorKey.self, value: .bounds) {
                     transitionPlaceholder ? [.expandedAmount: $0] : [:]
                 }
                 .opacity(transitionPlaceholder ? 0 : 1)
-            Text(subtitle)
-                .font(.system(size: smallFontSize))
-                .foregroundStyle(BudgetCardStyle.secondaryText)
-                .lineLimit(1)
+            if palette == nil { heroSubtitle(subtitle) }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func heroSubtitle(_ subtitle: String) -> some View {
+        Text(subtitle)
+            .font(palette == nil ? .system(size: smallFontSize) : .caption)
+            .foregroundStyle(secondaryColor)
+            .lineLimit(1)
     }
 
     private func metricTile(label: String, amount: String, color: Color, background: Color) -> some View {
@@ -530,12 +647,12 @@ public struct BudgetCardView: View {
                 .minimumScaleFactor(0.8)
             Text(label)
                 .font(.system(size: smallFontSize))
-                .foregroundStyle(BudgetCardStyle.secondaryText)
+                .foregroundStyle(secondaryColor)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         .padding(.horizontal, 12)
-        .background(BudgetCardStyle.neutralTile, in: .rect(cornerRadius: 14))
+        .background(palette?.accentFill ?? BudgetCardStyle.neutralTile, in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .combine)
     }
 }
@@ -582,19 +699,20 @@ private extension CGRect {
 private struct BudgetRingProgress: View {
     let progress: Double
     let label: String
+    let palette: BudgetCardPalette?
     @ScaledMetric(relativeTo: .caption2) private var labelFontSize: CGFloat = 11
 
     var body: some View {
         ZStack {
             Circle()
-                .stroke(BudgetCardStyle.neutralTile, lineWidth: 6)
+                .stroke(palette?.border ?? BudgetCardStyle.neutralTile, lineWidth: 6)
             Circle()
                 .trim(from: 0, to: min(max(progress, 0), 1))
-                .stroke(BudgetCardStyle.savingsProgress, style: StrokeStyle(lineWidth: 6, lineCap: .butt))
+                .stroke(palette?.income ?? BudgetCardStyle.savingsProgress, style: StrokeStyle(lineWidth: 6, lineCap: .butt))
                 .rotationEffect(.degrees(-90))
             Text(label)
                 .font(.system(size: labelFontSize, weight: .bold))
-                .foregroundStyle(BudgetCardStyle.primaryText)
+                .foregroundStyle(palette?.title ?? BudgetCardStyle.primaryText)
                 .minimumScaleFactor(0.8)
         }
         .frame(width: 54, height: 54)
